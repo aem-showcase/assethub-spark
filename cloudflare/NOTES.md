@@ -94,3 +94,5 @@ Post logout redirect not working:
   * [google search hmac with webcrypto](https://www.google.com/search?client=safari&rls=en&q=webcrypto+create+hmac+md5+hex&ie=UTF-8&oe=UTF-8)
   * [Fork with some fixes](https://github.com/wujiyu305/worker-mailer/commits/main/)
 * [nodemailer](https://www.npmjs.com/package/nodemailer) - only works with Node.js
+
+<!-- edge sync test 2026-12-12T06:02:52Z -->
