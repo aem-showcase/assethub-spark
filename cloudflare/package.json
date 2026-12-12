@@ -21,12 +21,12 @@
     "@biomejs/biome": "^2.2.0",
     "@cloudflare/vitest-pool-workers": "^0.12.8",
     "@vitest/ui": "^3.1.4",
-    "vitest": "^3.1.4",
-    "wrangler": "^4.140.0"
+    "vitest": "^3.1.4"
   },
   "dependencies": {
     "escape-html": "^1.0.3",
     "itty-router": "^5.0.22",
-    "jose": "^6.0.13"
+    "jose": "^6.0.13",
+    "wrangler": "^4.140.0"
   }
 }
