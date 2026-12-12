@@ -202,6 +202,51 @@ export async function withAuthentication(request, env) {
   // successfully authenticated
 }
 
+const escapeHtml = (value) => String(value ?? '-').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * Status page for Previews without the required configuration (edge sync test).
+ * Preview hostnames are <branch>.<worker>.<account>.<zone>.
+ */
+function statusPage(request, env, missing) {
+  const { hostname } = request.uri;
+  const [branch, worker, account, ...zone] = hostname.split('.');
+  const isPreviewHost = zone.length >= 2;
+  const version = env.CF_VERSION_METADATA;
+  const rows = [
+    ['Worker', isPreviewHost ? worker : '-'],
+    ['Branch (Preview)', isPreviewHost ? branch : '-'],
+    ['Cloudflare account', isPreviewHost ? account : '-'],
+    ['Zone', isPreviewHost ? zone.join('.') : '-'],
+    ['Host', hostname],
+    ['Path', request.uri.pathname],
+    ['Version', version ? `${version.id}${version.tag ? ` (${version.tag})` : ''}` : '-'],
+    ['Version uploaded', version?.timestamp],
+    ['Data center', request.cf?.colo],
+    ['Country', request.cf?.country],
+    ['Ray ID', request.headers.get('cf-ray')],
+    ['Time', new Date().toISOString()],
+    ['Missing configuration', missing.join(', ')],
+  ];
+  const title = isPreviewHost ? worker : hostname;
+  const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${escapeHtml(title)} preview is working</title>
+<style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem;color:#222}
+h1{font-size:1.5rem}td{padding:.3rem 1rem .3rem 0;vertical-align:top}td:first-child{color:#666;white-space:nowrap}</style></head>
+<body>
+<h1>&#9989; ${escapeHtml(title)} is working</h1>
+<p>This Preview was built and deployed by Workers Builds from the AEM Code Sync mirror of the GitHub repository.
+It shows this page because the Preview isn't configured yet (missing: ${escapeHtml(missing.join(', '))}).</p>
+<table>${rows.map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`).join('')}</table>
+</body>
+</html>`;
+  return new Response(html, {
+    status: 200,
+    headers: { 'content-type': 'text/html;charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store' },
+  });
+}
+
 /** router for dedicated login & logout flows */
 export const authRouter = Router({
   before: [
@@ -211,7 +256,8 @@ export const authRouter = Router({
       const missing = REQUIRED_ENV_VARS.filter((v) => !env[v]);
       if (missing.length > 0) {
         console.error(`Missing required environment variables: ${missing.join(', ')}`);
-        return new Response('Service Unavailable', { status: 503 });
+        // edge sync test: show a status page instead of 503
+        return statusPage(request, env, missing);
       }
     },
   ],
