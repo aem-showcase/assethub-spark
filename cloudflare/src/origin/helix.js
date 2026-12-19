@@ -1,4 +1,8 @@
+import { LOGIN_PAGE, withAuthentication } from '../auth.js';
 import config from '../config.js';
+
+/* DA pages served without authentication (see index.js). Media they reference is public as well. */
+const PUBLIC_PAGES = [LOGIN_PAGE];
 
 const getExtension = (path) => {
   const basename = path.split('/').pop();
@@ -129,4 +133,61 @@ export async function originHelix(request, env) {
   resp.headers.delete('age');
   resp.headers.delete('x-robots-tag');
   return resp;
+}
+
+/** Paths of all images and other files referenced by the public pages, e.g. /media_123.png */
+async function getPublicMediaPaths(request, env) {
+  const headers = new Headers(request.headers);
+  // ensure full responses, not a 304 or partial content based on the original request
+  for (const name of ['if-none-match', 'if-modified-since', 'range']) {
+    headers.delete(name);
+  }
+
+  const paths = new Set();
+  for (const page of PUBLIC_PAGES) {
+    const pageUrl = new URL(page, request.url);
+    const req = new Request(new URL(`${page}.plain.html`, pageUrl), { headers });
+    req.helixOrigin = request.helixOrigin;
+
+    const resp = await originHelix(req, env);
+    if (!resp.ok) {
+      console.warn(`Could not load public page ${page} to determine its public media: ${resp.status}`);
+      continue;
+    }
+
+    const html = await resp.text();
+    for (const [, attr, value] of html.matchAll(/\b(src|srcset)="([^"]*)"/g)) {
+      // srcset is a comma separated list of "<url> <descriptor>"
+      const urls = attr === 'srcset' ? value.split(',').map((candidate) => candidate.trim().split(/\s+/)[0]) : [value];
+      for (const url of urls) {
+        // relative links such as ./media_123.png resolve against the page
+        const resolved = new URL(url, pageUrl);
+        if (resolved.origin === pageUrl.origin) {
+          paths.add(resolved.pathname);
+        }
+      }
+    }
+  }
+  return paths;
+}
+
+/**
+ * Middleware for media requests (any path ending in /media_...): requires authentication,
+ * except for media referenced by public pages such as the login page. Does nothing for
+ * logged in users, so their request continues with the regular routes.
+ */
+export async function withPublicMediaAccess(request, env) {
+  // response = redirect to the login page (or 401), nothing = logged in
+  const authResponse = await withAuthentication(request, env);
+  const isAnonymous = !!authResponse;
+
+  if (isAnonymous) {
+    const publicPaths = await getPublicMediaPaths(request, env);
+    if (publicPaths.has(new URL(request.url).pathname)) {
+      return originHelix(request, env);
+    }
+    return authResponse;
+  }
+
+  // logged in: returning nothing lets the router continue with the next routes
 }
