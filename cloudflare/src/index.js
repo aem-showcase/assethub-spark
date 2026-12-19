@@ -17,7 +17,7 @@ import { notificationsApi } from './api/notifications';
 import { authRouter, LEGACY_LOGIN_PAGE, LOGIN_PAGE, withAuthentication } from './auth';
 import { originCoa, originCoaImage } from './origin/coa';
 import { originDynamicMedia } from './origin/dm';
-import { originHelix } from './origin/helix';
+import { originHelix, withPublicMediaAccess } from './origin/helix';
 import { isUserExcluded, parsePageExclusions } from './origin/page-access';
 import { handleScheduledTokenRefresh } from './scheduled/token-refresh';
 import { apiUser } from './user';
@@ -147,6 +147,11 @@ router
     const url = new URL(request.url);
     return Response.redirect(`${url.origin}${LOGIN_PAGE}${url.search}`, 301);
   })
+
+  // EDS serves media files under ANY path ending in /media_..., ignoring the path prefix, so
+  // they must never reach the public routes below: authentication is required for them,
+  // except for media referenced by public pages
+  .get('*/media_*', withPublicMediaAccess)
 
   // login page (authored in DA) and public static assets
   .get(LOGIN_PAGE, originHelix)

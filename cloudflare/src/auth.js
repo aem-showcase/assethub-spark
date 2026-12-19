@@ -164,6 +164,11 @@ function getOriginalRedirectUrl(request, originalUrl) {
 
 /** middleware to check if user is authenticated */
 export async function withAuthentication(request, env) {
+  // already authenticated earlier for this request (e.g. by withPublicMediaAccess)
+  if (request.user) {
+    return;
+  }
+
   request.uri = new URL(request.url);
 
   // if (env.DISABLE_AUTHENTICATION === 'true') {
